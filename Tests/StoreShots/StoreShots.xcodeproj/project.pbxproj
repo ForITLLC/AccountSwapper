@@ -1,0 +1,54 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		B10000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreShotsTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = StoreShots.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../Sources/Account.swift; sourceTree = "<group>"; };
+		B20000000000000000000001 = {isa = PBXBuildFile; fileRef = B10000000000000000000001; };
+		B20000000000000000000003 = {isa = PBXBuildFile; fileRef = B10000000000000000000003; };
+		B30000000000000000000001 = {isa = PBXGroup; children = (B10000000000000000000001, B10000000000000000000003, B30000000000000000000002); sourceTree = "<group>"; };
+		B30000000000000000000002 = {isa = PBXGroup; children = (B10000000000000000000002); name = Products; sourceTree = "<group>"; };
+		B40000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B20000000000000000000001, B20000000000000000000003); runOnlyForDeploymentPostprocessing = 0; };
+		B50000000000000000000001 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B70000000000000000000002;
+			buildPhases = (B40000000000000000000001);
+			buildRules = ();
+			dependencies = ();
+			name = StoreShots;
+			productName = StoreShots;
+			productReference = B10000000000000000000002;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		B50000000000000000000002 = {
+			isa = PBXProject;
+			attributes = {LastUpgradeCheck = 1620;};
+			buildConfigurationList = B70000000000000000000001;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = B30000000000000000000001;
+			productRefGroup = B30000000000000000000002;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (B50000000000000000000001);
+		};
+		B60000000000000000000001 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 5.0;};
+			name = Debug;
+		};
+		B60000000000000000000002 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = io.forit.accountswapper.store-shots; PRODUCT_NAME = "$(TARGET_NAME)";};
+			name = Debug;
+		};
+		B70000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (B60000000000000000000001); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		B70000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (B60000000000000000000002); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+	};
+	rootObject = B50000000000000000000002;
+}

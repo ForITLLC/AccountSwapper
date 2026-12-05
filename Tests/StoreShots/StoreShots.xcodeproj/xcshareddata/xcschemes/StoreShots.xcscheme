@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="1620" version="1.7">
+    <BuildAction parallelizeBuildables="NO" buildImplicitDependencies="NO">
+        <BuildActionEntries>
+            <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+                <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B50000000000000000000001" BuildableName="StoreShots.xctest" BlueprintName="StoreShots" ReferencedContainer="container:StoreShots.xcodeproj" />
+            </BuildActionEntry>
+        </BuildActionEntries>
+    </BuildAction>
+    <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn">
+        <Testables>
+            <TestableReference skipped="NO" parallelizable="NO">
+                <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B50000000000000000000001" BuildableName="StoreShots.xctest" BlueprintName="StoreShots" ReferencedContainer="container:StoreShots.xcodeproj" />
+            </TestableReference>
+        </Testables>
+    </TestAction>
+</Scheme>
