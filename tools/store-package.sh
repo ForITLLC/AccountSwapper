@@ -78,10 +78,10 @@ cp "$root/Resources/AccountSwapper.entitlements" "$entitlements"
 /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $app_id" "$entitlements"
 /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $team_id" "$entitlements"
 cp "$embedded_profile" "$app/Contents/embedded.provisionprofile"
-# The installer runs as root, and its app bundle must be usable by other users.
-chmod -R a+rX "$app"
 codesign --force --sign "$ACCOUNT_SWAPPER_STORE_APP_IDENTITY" \
     --keychain "$ACCOUNT_SWAPPER_STORE_KEYCHAIN" --entitlements "$entitlements" "$app"
+# Include the signature files created under the signing job's private umask.
+chmod -R a+rX "$app"
 codesign --verify --strict "$app"
 signature=$(codesign -dvv "$app" 2>&1)
 if ! grep -Fxq "TeamIdentifier=$team_id" <<< "$signature" ||
@@ -106,9 +106,28 @@ verify_package() {
     grep -Eq "1\. (3rd Party Mac Developer Installer|Mac Installer Distribution): .*\($team_id\)" <<< "$details" ||
         fail 'The package requires a Mac Installer Distribution signature from the provisioning team.'
 }
+verify_payload() {
+    local inspection bom
+    inspection=$(mktemp -d "$staging/.bom.XXXXXXXX") || return 1
+    pkgutil --expand "$1" "$inspection/expanded" || return 1
+    bom=$(find "$inspection/expanded" -type f -name Bom -print) || return 1
+    [[ -f "$bom" ]] || return 1
+    lsbom -p fm "$bom" | awk -F '\t' -v app='./Account Swapper.app' '
+        $1 == app { found = 1 }
+        $1 == app || index($1, app "/") == 1 {
+            if ($2 !~ /^4[0-7]*[57][57][57]$/ && $2 !~ /^10[0-7]*[4-7][4-7][4-7]$/) {
+                print "Unreadable installer payload path: " $1 " (mode " $2 ")" > "/dev/stderr"
+                bad = 1
+            }
+        }
+        END { exit (bad || !found) }
+    '
+}
 verify_package "$pending_package"
+verify_payload "$pending_package" || fail 'The installer payload must be readable by all users.'
 # Keep the first verified package for an archive even if another signing job races this one.
 ln -hn "$pending_package" "$package" 2>/dev/null || true
 [[ -f "$package" && ! -L "$package" ]] || fail 'The verified installer package could not be saved.'
 verify_package "$package"
+verify_payload "$package" || fail 'The saved installer payload must be readable by all users.'
 shasum -a 256 "$package"
