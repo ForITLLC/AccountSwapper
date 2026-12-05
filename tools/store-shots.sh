@@ -47,19 +47,61 @@ if [[ -n $(find "$output" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
     exit 73
 fi
 chmod 700 "$output"
+original_style=$(/usr/bin/defaults read -g AppleInterfaceStyle 2>/dev/null || true)
+original_automatic=$(/usr/bin/defaults read -g AppleInterfaceStyleSwitchesAutomatically 2>/dev/null || true)
+case $original_style in ''|Light|Dark) ;; *) exit 65 ;; esac
+case $original_automatic in
+    0) original_automatic=false ;;
+    1) original_automatic=true ;;
+    '') ;;
+    *) exit 65 ;;
+esac
+
+set_appearance_preference() {
+    local key=$1 type=$2 value=$3
+    if [[ -n "$value" ]]; then
+        /usr/bin/defaults write -g "$key" "$type" "$value"
+    elif /usr/bin/defaults read -g "$key" >/dev/null 2>&1; then
+        /usr/bin/defaults delete -g "$key"
+    fi
+}
+
+notify_appearance_changed() {
+    /usr/bin/swift -e 'import Foundation
+DistributedNotificationCenter.default().post(name: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil)'
+}
+
+cleanup() {
+    local status=$?
+    set_appearance_preference AppleInterfaceStyle -string "$original_style" || status=1
+    set_appearance_preference AppleInterfaceStyleSwitchesAutomatically -bool "$original_automatic" || status=1
+    notify_appearance_changed || status=1
+    rm -rf -- "$scratch" || status=1
+    exit "$status"
+}
+
 scratch=$(mktemp -d "$output/.build.XXXXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
+trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 
 export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_APP="$app"
-export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_OUTPUT="$output"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
-xcodebuild -project "$root/Tests/StoreShots/StoreShots.xcodeproj" -scheme StoreShots \
-    -destination 'platform=macOS' -derivedDataPath "$scratch" -resultBundlePath "$output/StoreShots.xcresult" \
-    -parallel-testing-enabled NO -only-testing:StoreShots/StoreShotsTests/testInstalledApp test \
-    CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-test -s "$output/manifest.json"
+set_appearance_preference AppleInterfaceStyleSwitchesAutomatically -bool false
+for appearance in light dark; do
+    style=''
+    [[ $appearance == dark ]] && style=Dark
+    set_appearance_preference AppleInterfaceStyle -string "$style"
+    notify_appearance_changed
+    TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_APPEARANCE=$appearance \
+        xcodebuild -project "$root/Tests/StoreShots/StoreShots.xcodeproj" -scheme StoreShots \
+        -destination 'platform=macOS' -derivedDataPath "$scratch/derived" -resultBundlePath "$scratch/$appearance.xcresult" \
+        -parallel-testing-enabled NO -only-testing:StoreShots/StoreShotsTests/testInstalledApp test \
+        CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+done
+xcrun xcresulttool merge "$scratch/light.xcresult" "$scratch/dark.xcresult" --output-path "$output/StoreShots.xcresult"
+xcrun xcresulttool export attachments --path "$output/StoreShots.xcresult" --output-path "$scratch/attachments"
+python3 "$root/tools/export-store-shots.py" "$scratch/attachments" "$output"
 printf '%s\n' "$output/manifest.json"

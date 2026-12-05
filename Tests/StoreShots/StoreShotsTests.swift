@@ -11,8 +11,9 @@ final class StoreShotsTests: XCTestCase {
     func testInstalledApp() throws {
         continueAfterFailure = false
         let environment = ProcessInfo.processInfo.environment
+        let appearance = try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_APPEARANCE"])
+        XCTAssertTrue(["light", "dark"].contains(appearance))
         let appURL = URL(fileURLWithPath: try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_APP"]))
-        let output = URL(fileURLWithPath: try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_OUTPUT"]))
         let bundle = try XCTUnwrap(Bundle(url: appURL))
         XCTAssertEqual(bundle.bundleIdentifier, bundleID)
         let version = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
@@ -29,48 +30,37 @@ final class StoreShotsTests: XCTestCase {
         addTeardownBlock {
             if app.state != .notRunning { app.terminate() }
         }
-        var captures: [Capture] = []
-        var menuBrightness: [Double] = []
-        var windowBrightness: [Double] = []
+        app.launchArguments = ["-Accounts", accountArgument, "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        XCTAssertEqual(running.map { $0.bundleURL?.resolvingSymlinksInPath() }, [appURL.resolvingSymlinksInPath()])
 
-        for appearance in ["Light", "Dark"] {
-            app.launchArguments = ["-Accounts", accountArgument, "-AppleInterfaceStyle", appearance,
-                                   "-AppleInterfaceStyleSwitchesAutomatically", "NO", "-ApplePersistenceIgnoreState", "YES"]
-            app.launch()
-            defer { app.terminate() }
-            let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            XCTAssertEqual(running.map { $0.bundleURL?.resolvingSymlinksInPath() }, [appURL.resolvingSymlinksInPath()])
+        let status = app.statusItems["Account Swapper"]
+        XCTAssertTrue(status.waitForExistence(timeout: 20), "Account Swapper status item did not appear.")
+        status.click()
+        let manage = app.menuItems["Manage Accounts…"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 10))
+        for label in labels { XCTAssertTrue(app.menuItems[label].exists) }
+        let menuBrightness = try brightness(of: decode(manage.screenshot().pngRepresentation))
+        let menu = try capture("menu", appearance: appearance)
 
-            let status = app.statusItems["Account Swapper"]
-            XCTAssertTrue(status.waitForExistence(timeout: 20), "Account Swapper status item did not appear.")
-            status.click()
-            let manage = app.menuItems["Manage Accounts…"]
-            XCTAssertTrue(manage.waitForExistence(timeout: 10))
-            for label in labels { XCTAssertTrue(app.menuItems[label].exists) }
-            menuBrightness.append(try brightness(of: decode(manage.screenshot().pngRepresentation)))
-            captures.append(try capture("menu", appearance: appearance, into: output))
-
-            manage.click()
-            let window = app.windows["Account Swapper"]
-            XCTAssertTrue(window.waitForExistence(timeout: 10))
-            for label in labels { XCTAssertTrue(window.staticTexts[label].exists) }
-            XCTAssertTrue(window.buttons["Add Web App…"].exists)
-            windowBrightness.append(try brightness(of: decode(window.screenshot().pngRepresentation)))
-            captures.append(try capture("manage-accounts", appearance: appearance, into: output))
-        }
-
-        XCTAssertGreaterThan(windowBrightness[0] - windowBrightness[1], 0.2,
-                             "The installed app did not visibly switch from light to dark.")
-        XCTAssertGreaterThan(menuBrightness[0] - menuBrightness[1], 0.2,
-                             "The installed app menu did not visibly switch from light to dark.")
+        manage.click()
+        let window = app.windows["Account Swapper"]
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+        for label in labels { XCTAssertTrue(window.staticTexts[label].exists) }
+        XCTAssertTrue(window.buttons["Add Web App…"].exists)
+        let windowBrightness = try brightness(of: decode(window.screenshot().pngRepresentation))
+        let accountsWindow = try capture("manage-accounts", appearance: appearance)
         let manifest = Manifest(bundleIdentifier: bundleID, version: version, build: build,
                                 macOSVersion: ProcessInfo.processInfo.operatingSystemVersionString,
-                                fixtureLabels: labels, captures: captures,
+                                fixtureLabels: labels, captures: [menu, accountsWindow],
+                                menuBrightness: menuBrightness, windowBrightness: windowBrightness,
+                                reportedAppearance: UserDefaults.standard.string(forKey: "AppleInterfaceStyle") ?? "Light",
                                 previewCDHash: environment["ACCOUNT_SWAPPER_SHOTS_PREVIEW_CDHASH"],
                                 sourcePackageSHA256: environment["ACCOUNT_SWAPPER_SHOTS_SOURCE_PACKAGE_SHA256"])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(manifest).write(to: output.appendingPathComponent("manifest.json"), options: .atomic)
+        attach(try encoder.encode(manifest), as: .json, named: "store-shots-metadata-\(appearance)")
     }
 
     private struct Manifest: Encodable {
@@ -80,6 +70,9 @@ final class StoreShotsTests: XCTestCase {
         let macOSVersion: String
         let fixtureLabels: [String]
         let captures: [Capture]
+        let menuBrightness: Double
+        let windowBrightness: Double
+        let reportedAppearance: String
         let previewCDHash: String?
         let sourcePackageSHA256: String?
     }
@@ -95,19 +88,26 @@ final class StoreShotsTests: XCTestCase {
         let bytes: Int
     }
 
-    private func capture(_ scene: String, appearance: String, into output: URL) throws -> Capture {
+    private func capture(_ scene: String, appearance: String) throws -> Capture {
         let original = XCUIScreen.main.screenshot().pngRepresentation
         let screenshot = try decode(original)
         let width = screenshot.width
         let height = screenshot.height
         let acceptedSizes = [1280: 800, 1440: 900, 2560: 1600, 2880: 1800]
         XCTAssertEqual(acceptedSizes[width], height, "Set a supported Mac screenshot resolution in the guest.")
-        let filename = "\(scene)-\(appearance.lowercased()).png"
+        let name = "\(scene)-\(appearance.lowercased())"
         let png = try opaqueRGB(original, image: screenshot)
-        try png.write(to: output.appendingPathComponent(filename), options: .withoutOverwriting)
-        return Capture(filename: filename, scene: scene, appearance: appearance.lowercased(),
+        attach(png, as: .png, named: "store-shot-\(name)")
+        return Capture(filename: "\(name).png", scene: scene, appearance: appearance.lowercased(),
                        width: width, height: height, capturedUTC: ISO8601DateFormatter().string(from: Date()),
                        sha256: hex(SHA256.hash(data: png)), bytes: png.count)
+    }
+
+    private func attach(_ data: Data, as type: UTType, named name: String) {
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: type.identifier)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func decode(_ png: Data) throws -> CGImage {
