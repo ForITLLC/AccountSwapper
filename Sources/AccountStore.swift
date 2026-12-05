@@ -239,7 +239,7 @@ final class AccountStore: ObservableObject {
     }
 
     func launcherCommandsDisabled() {
-        message = "Turn on Allow launcher commands to use the Raycast or Tinycast extension."
+        message = "Turn on Allow local URL commands to use the web edition’s links."
         onNeedsAttention?()
     }
 }

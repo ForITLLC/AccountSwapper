@@ -13,7 +13,17 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+#if DESKTOP_TEAMS
+    private let store = DesktopAccountStore()
+    private let name = "Account Swapper Desktop"
+    private let nextLabel = "Switch to Next Account"
+    private let previousLabel = "Switch to Previous Account"
+#else
     private let store = AccountStore()
+    private let name = "Account Swapper"
+    private let nextLabel = "Open Next Account"
+    private let previousLabel = "Open Previous Account"
+#endif
     private var statusItem: NSStatusItem?
     private var accountsWindow: NSWindow?
 
@@ -25,9 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         let mainMenu = NSMenu()
         let appMenu = NSMenu()
-        addItem("About Account Swapper", action: #selector(showAbout), to: appMenu)
+        addItem("About \(name)", action: #selector(showAbout), to: appMenu)
         appMenu.addItem(.separator())
-        addItem("Quit Account Swapper", action: #selector(quit), key: "q", to: appMenu)
+        addItem("Quit \(name)", action: #selector(quit), key: "q", to: appMenu)
         let appItem = NSMenuItem()
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
@@ -55,14 +65,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "arrow.left.arrow.right", accessibilityDescription: "Account Swapper")
-        item.button?.toolTip = "Account Swapper"
+        item.button?.image = NSImage(systemSymbolName: "arrow.left.arrow.right", accessibilityDescription: name)
+        item.button?.toolTip = name
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         statusItem = item
         store.registerShortcut()
+#if DESKTOP_TEAMS
+        if store.needsSetup { showAccounts() }
+#else
         if store.accounts.isEmpty { showAccounts() }
+#endif
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -81,9 +95,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        addItem("Open Next Account", action: #selector(openNext), to: menu)
+        addItem(nextLabel, action: #selector(openNext), to: menu)
         if store.canOpenPrevious {
-            addItem("Open Previous Account", action: #selector(openPrevious), to: menu)
+            addItem(previousLabel, action: #selector(openPrevious), to: menu)
         }
         if !store.accounts.isEmpty {
             menu.addItem(.separator())
@@ -91,13 +105,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let item = addItem(account.name, action: #selector(openAccount(_:)), to: menu)
                 item.representedObject = account.id.uuidString
                 item.state = store.lastOpened == account.id ? .on : .off
+#if DESKTOP_TEAMS
+                item.keyEquivalent = account.key
+                item.keyEquivalentModifierMask = []
+                if item.state == .on { item.toolTip = "Last verified in Teams" }
+#else
                 if item.state == .on { item.toolTip = "Last opened" }
+#endif
             }
         }
         menu.addItem(.separator())
         addItem("Manage Accounts…", action: #selector(showAccounts), to: menu)
-        addItem("About Account Swapper", action: #selector(showAbout), to: menu)
-        addItem("Quit Account Swapper", action: #selector(quit), key: "q", to: menu)
+        addItem("About \(name)", action: #selector(showAbout), to: menu)
+        addItem("Quit \(name)", action: #selector(quit), key: "q", to: menu)
     }
 
     @discardableResult
@@ -113,9 +133,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 contentRect: NSRect(x: 0, y: 0, width: 515, height: 385),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
             )
-            window.title = "Account Swapper"
+            window.title = name
             window.isReleasedWhenClosed = false
+#if DESKTOP_TEAMS
+            window.contentViewController = NSHostingController(rootView: DesktopAccountsView(store: store))
+#else
             window.contentViewController = NSHostingController(rootView: AccountsView(store: store))
+#endif
             if !window.setFrameUsingName("Accounts") { window.center() }
             window.setFrameAutosaveName("Accounts")
             accountsWindow = window
@@ -137,9 +161,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showAbout() {
         NSApp.activate()
+#if DESKTOP_TEAMS
+        let description = "Switch accounts in the Microsoft Teams desktop app. Account Swapper is independent and is not affiliated with Microsoft."
+#else
+        let description = "Open separate, signed-in Safari web apps for Microsoft Teams. This edition works with Teams on the web. Account Swapper is independent and is not affiliated with Microsoft."
+#endif
         NSApp.orderFrontStandardAboutPanel(options: [
             .credits: NSAttributedString(
-                string: "Account Swapper is an independent app and is not affiliated with Microsoft.",
+                string: description,
                 attributes: [.foregroundColor: NSColor.labelColor]
             ),
         ])

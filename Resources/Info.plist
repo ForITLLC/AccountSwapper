@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleDisplayName</key><string>Account Swapper</string>
+    <key>CFBundleDisplayName</key><string>$(PRODUCT_NAME)</string>
     <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -16,7 +16,7 @@
         <dict>
             <key>CFBundleTypeRole</key><string>Viewer</string>
             <key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-            <key>CFBundleURLSchemes</key><array><string>forit-account-swapper</string></array>
+            <key>CFBundleURLSchemes</key><array><string>$(ACCOUNT_SWAPPER_URL_SCHEME)</string></array>
         </dict>
     </array>
     <key>ITSAppUsesNonExemptEncryption</key><false/>

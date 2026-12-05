@@ -15,7 +15,11 @@ func nextAccount(in accounts: [Account], after current: UUID?) -> Account? {
 }
 
 enum LauncherCommand: String {
+#if DESKTOP_TEAMS
+    static let scheme = "forit-account-swapper-desktop"
+#else
     static let scheme = "forit-account-swapper"
+#endif
 
     case next
     case accounts
