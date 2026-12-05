@@ -1,0 +1,49 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+if [[ $# != 2 ]]; then
+    printf 'Usage: ./install.sh --store-shots INSTALLED_APP OUTPUT_DIR\n' >&2
+    exit 64
+fi
+if [[ $(id -un) != forit-gui-test || $(/usr/sbin/sysctl -n hw.model) != VirtualMac* ||
+      $(stat -f '%Su' /dev/console) != forit-gui-test ]]; then
+    printf 'Store capture needs the isolated Mac guest test console.\n' >&2
+    exit 69
+fi
+
+app=$(cd -- "$1" && pwd -P)
+info="$app/Contents/Info.plist"
+if [[ $(plutil -extract CFBundleIdentifier raw "$info") != io.forit.accountswapper ]]; then
+    printf 'Provide the installed Mac App Store edition of Account Swapper.\n' >&2
+    exit 65
+fi
+codesign --verify --strict "$app"
+signature=$(codesign -dvv "$app" 2>&1)
+if ! grep -Eq '^Authority=(Apple Distribution|3rd Party Mac Developer Application|Apple Mac OS Application Signing)(:|$)' <<< "$signature"; then
+    printf 'Provide the Apple-signed Account Swapper app.\n' >&2
+    exit 65
+fi
+
+mkdir -p -- "$2"
+output=$(cd -- "$2" && pwd -P)
+if [[ -n $(find "$output" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
+    printf 'Provide a fresh private output directory.\n' >&2
+    exit 73
+fi
+chmod 700 "$output"
+scratch=$(mktemp -d "$output/.build.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+
+export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_APP="$app"
+export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_OUTPUT="$output"
+xcodebuild -project "$root/Tests/StoreShots/StoreShots.xcodeproj" -scheme StoreShots \
+    -destination 'platform=macOS' -derivedDataPath "$scratch" -resultBundlePath "$output/StoreShots.xcresult" \
+    -parallel-testing-enabled NO -only-testing:StoreShots/StoreShotsTests/testInstalledApp test \
+    CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+test -s "$output/manifest.json"
+printf '%s\n' "$output/manifest.json"
