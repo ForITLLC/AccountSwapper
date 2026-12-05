@@ -20,7 +20,19 @@ if [[ $(plutil -extract CFBundleIdentifier raw "$info") != io.forit.accountswapp
 fi
 codesign --verify --strict "$app"
 signature=$(codesign -dvv "$app" 2>&1)
-if ! grep -Eq '^Authority=(Apple Distribution|3rd Party Mac Developer Application|Apple Mac OS Application Signing)(:|$)' <<< "$signature"; then
+preview_cdhash=${ACCOUNT_SWAPPER_STORE_SHOTS_PREVIEW_CDHASH:-}
+if [[ -n "$preview_cdhash" ]]; then
+    if [[ ! $preview_cdhash =~ ^[0-9a-f]{40}$ || ! ${ACCOUNT_SWAPPER_STORE_SHOTS_SOURCE_PACKAGE_SHA256:-} =~ ^[0-9a-f]{64}$ ]] ||
+       ! grep -Fxq "CDHash=$preview_cdhash" <<< "$signature" ||
+       ! grep -Fxq 'TeamIdentifier=UUSSWWML2A' <<< "$signature" ||
+       ! grep -Eq '^Authority=Developer ID Application:' <<< "$signature" ||
+       [[ -e "$app/Contents/embedded.provisionprofile" ]]; then
+        printf 'The signed capture preview must match its pinned receipt.\n' >&2
+        exit 65
+    fi
+    export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_PREVIEW_CDHASH="$preview_cdhash"
+    export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_SOURCE_PACKAGE_SHA256="$ACCOUNT_SWAPPER_STORE_SHOTS_SOURCE_PACKAGE_SHA256"
+elif ! grep -Eq '^Authority=(Apple Distribution|3rd Party Mac Developer Application|Apple Mac OS Application Signing)(:|$)' <<< "$signature"; then
     printf 'Provide the Apple-signed Account Swapper app.\n' >&2
     exit 65
 fi
@@ -41,6 +53,7 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 
 export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_APP="$app"
 export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_OUTPUT="$output"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 xcodebuild -project "$root/Tests/StoreShots/StoreShots.xcodeproj" -scheme StoreShots \
     -destination 'platform=macOS' -derivedDataPath "$scratch" -resultBundlePath "$output/StoreShots.xcresult" \
     -parallel-testing-enabled NO -only-testing:StoreShots/StoreShotsTests/testInstalledApp test \

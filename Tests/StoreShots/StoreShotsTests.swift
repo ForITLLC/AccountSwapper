@@ -65,7 +65,9 @@ final class StoreShotsTests: XCTestCase {
                              "The installed app menu did not visibly switch from light to dark.")
         let manifest = Manifest(bundleIdentifier: bundleID, version: version, build: build,
                                 macOSVersion: ProcessInfo.processInfo.operatingSystemVersionString,
-                                fixtureLabels: labels, captures: captures)
+                                fixtureLabels: labels, captures: captures,
+                                previewCDHash: environment["ACCOUNT_SWAPPER_SHOTS_PREVIEW_CDHASH"],
+                                sourcePackageSHA256: environment["ACCOUNT_SWAPPER_SHOTS_SOURCE_PACKAGE_SHA256"])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(manifest).write(to: output.appendingPathComponent("manifest.json"), options: .atomic)
@@ -78,6 +80,8 @@ final class StoreShotsTests: XCTestCase {
         let macOSVersion: String
         let fixtureLabels: [String]
         let captures: [Capture]
+        let previewCDHash: String?
+        let sourcePackageSHA256: String?
     }
 
     private struct Capture: Encodable {
