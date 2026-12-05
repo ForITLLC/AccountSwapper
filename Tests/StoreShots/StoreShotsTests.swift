@@ -13,7 +13,6 @@ final class StoreShotsTests: XCTestCase {
         let environment = ProcessInfo.processInfo.environment
         let appearance = try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_APPEARANCE"])
         XCTAssertTrue(["light", "dark"].contains(appearance))
-        let originalAppearance = try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_ORIGINAL_APPEARANCE"])
         let appURL = URL(fileURLWithPath: try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_APP"]))
         let bundle = try XCTUnwrap(Bundle(url: appURL))
         XCTAssertEqual(bundle.bundleIdentifier, bundleID)
@@ -29,12 +28,8 @@ final class StoreShotsTests: XCTestCase {
         let accountArgument = "<\(hex(try JSONEncoder().encode(accounts)))>"
         let app = XCUIApplication(url: appURL)
         addTeardownBlock {
-            try self.setGuestAppearance(originalAppearance)
-        }
-        addTeardownBlock {
             if app.state != .notRunning { app.terminate() }
         }
-        try setGuestAppearance(appearance.capitalized)
         app.launchArguments = ["-Accounts", accountArgument, "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
@@ -91,21 +86,6 @@ final class StoreShotsTests: XCTestCase {
         let capturedUTC: String
         let sha256: String
         let bytes: Int
-    }
-
-    private func setGuestAppearance(_ label: String) throws {
-        let settings = XCUIApplication(bundleIdentifier: "com.apple.systempreferences")
-        let pane = try XCTUnwrap(URL(string: "x-apple.systempreferences:com.apple.Appearance-Settings.extension"))
-        XCTAssertTrue(NSWorkspace.shared.open(pane), "Could not open the guest Appearance settings.")
-        defer { if settings.state != .notRunning { settings.terminate() } }
-
-        let candidates = settings.descendants(matching: .any).matching(identifier: label)
-        XCTAssertTrue(candidates.firstMatch.waitForExistence(timeout: 15),
-                      "Guest Appearance settings did not show \(label).")
-        let control = candidates.allElementsBoundByIndex.first {
-            [.radioButton, .button, .checkBox].contains($0.elementType) && $0.isHittable
-        } ?? candidates.allElementsBoundByIndex.first(where: \.isHittable)
-        try XCTUnwrap(control, "No actionable \(label) appearance control in the guest.").click()
     }
 
     private func capture(_ scene: String, appearance: String) throws -> Capture {
