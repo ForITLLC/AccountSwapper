@@ -90,23 +90,17 @@ struct TeamsDesktop {
 
     private func accountRow(_ address: String, menu: AXUIElement) async throws -> AXUIElement {
         if let row = try uniqueRow(address, menu: menu) { return row }
-        for item in children(of: menu) {
-            if let submenu = children(of: item).first(where: isMenu),
-               let row = try uniqueRow(address, menu: submenu) {
-                if action(kAXPressAction, on: item),
-                   let visible = await waitForValue(attempts: 8, operation: {
-                       children(of: item).first(where: isMenu)
-                   }), let refreshed = try uniqueRow(address, menu: visible) { return refreshed }
-                return row
-            }
-        }
         let accountMenus = Set(["account", "accounts", "switch account"])
-        if let accountMenu = children(of: menu).first(where: {
+        let candidates = children(of: menu).filter {
             title(of: $0).map { accountMenus.contains($0.lowercased()) } ?? false
-        }), action(kAXPressAction, on: accountMenu),
-           let submenu = await waitForValue(attempts: 8, operation: { children(of: accountMenu).first(where: isMenu) }),
-           let row = try uniqueRow(address, menu: submenu) { return row }
-        throw Failure.noAccount
+        }
+        guard candidates.count < 2 else { throw Failure.ambiguousAccount }
+        guard let accountMenu = candidates.first, action(kAXPressAction, on: accountMenu),
+              let row = try await waitForValue(attempts: 8, operation: {
+                  guard let submenu = children(of: accountMenu).first(where: isMenu) else { return nil as AXUIElement? }
+                  return try uniqueRow(address, menu: submenu)
+              }) else { throw Failure.noAccount }
+        return row
     }
 
     private func uniqueRow(_ address: String, menu: AXUIElement) throws -> AXUIElement? {
@@ -148,9 +142,9 @@ struct TeamsDesktop {
         return element
     }
 
-    private func waitForValue<T>(attempts: Int, operation: () -> T?) async -> T? {
+    private func waitForValue<T>(attempts: Int, operation: () throws -> T?) async rethrows -> T? {
         for index in 0..<attempts {
-            if let value = operation() { return value }
+            if let value = try operation() { return value }
             if index < attempts - 1 {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return nil }
             }
