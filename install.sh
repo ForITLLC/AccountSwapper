@@ -3,13 +3,14 @@ set -euo pipefail
 
 case ${1:-} in
     --store-package) shift; exec /bin/bash "$(dirname -- "$0")/tools/store-package.sh" "$@" ;;
+    --store-preview) shift; exec /bin/bash "$(dirname -- "$0")/tools/store-preview.sh" "$@" ;;
     --store-shots) shift; exec /bin/bash "$(dirname -- "$0")/tools/store-shots.sh" "$@" ;;
 esac
 
 cd -- "$(dirname -- "$0")"
 mode=${1:---build}
 usage() {
-    printf 'Usage: %s [--build | --check | --install | --export BUILD_NUMBER | --store-package BUILD_NUMBER ARCHIVE_ZIP SHA256 | --store-shots INSTALLED_APP OUTPUT_DIR | --desktop-check | --desktop-release BUILD_NUMBER]\n' "$0" >&2
+    printf 'Usage: %s [--build | --check | --install | --export BUILD_NUMBER | --store-package BUILD_NUMBER ARCHIVE_ZIP SHA256 | --store-preview STORE_PKG SHA256 | --store-shots INSTALLED_APP OUTPUT_DIR | --desktop-check | --desktop-release BUILD_NUMBER]\n' "$0" >&2
     exit 64
 }
 case "$mode" in
