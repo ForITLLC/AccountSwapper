@@ -4,7 +4,7 @@
   "title": "Account Swapper",
   "description": "Open or list the Microsoft Teams web accounts you configured in the Account Swapper Mac app.",
   "icon": "icon.png",
-  "author": "forit",
+  "author": "BenThomas",
   "categories": ["Productivity"],
   "platforms": ["macOS"],
   "license": "MIT",

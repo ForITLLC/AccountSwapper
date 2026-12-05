@@ -3,9 +3,14 @@ set -euo pipefail
 
 cd -- "$(dirname -- "$0")"
 mode=${1:---build}
+usage() {
+    printf 'Usage: %s [--build | --check | --install | --export BUILD_NUMBER]\n' "$0" >&2
+    exit 64
+}
 case "$mode" in
-    --build|--install|--check) ;;
-    *) printf 'Usage: %s [--build | --check | --install]\n' "$0" >&2; exit 64 ;;
+    --build|--install|--check) [[ $# -le 1 ]] || usage ;;
+    --export) [[ $# -eq 2 && ${2:-} =~ ^[1-9][0-9]*$ ]] || usage ;;
+    *) usage ;;
 esac
 
 if ! command -v xcodebuild >/dev/null; then
@@ -15,13 +20,37 @@ fi
 
 build="$PWD/build"
 mkdir -p "$build"
+xcode=(xcodebuild -project AccountSwapper.xcodeproj -scheme AccountSwapper
+       -configuration Release -destination 'generic/platform=macOS')
+
+if [[ "$mode" == --export ]]; then
+    build_number=$2
+    mkdir -p "$build/exports"
+    staging=$(mktemp -d "$build/.archive.XXXXXXXX")
+    trap 'rm -rf -- "$staging"' EXIT
+    archive="$staging/Account Swapper.xcarchive"
+    "${xcode[@]}" -derivedDataPath "$staging/DerivedData" -archivePath "$archive" \
+        CURRENT_PROJECT_VERSION="$build_number" CODE_SIGNING_ALLOWED=NO archive
+
+    info="$archive/Products/Applications/Account Swapper.app/Contents/Info.plist"
+    if [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$info") != io.forit.accountswapper ||
+          $(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$info") != "$build_number" ]]; then
+        printf 'Archive bundle ID or build number did not match.\n' >&2
+        exit 65
+    fi
+    zip="AccountSwapper-$build_number.xcarchive.zip"
+    /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$archive" "$staging/$zip"
+    mv -f "$staging/$zip" "$build/exports/$zip"
+    printf '%s\n' "$build/exports/$zip"
+    exit 0
+fi
+
 if [[ "$mode" == --check ]]; then
     xcrun swiftc Sources/Account.swift Tests/main.swift -o "$build/account-tests"
     "$build/account-tests"
 fi
 
-xcodebuild -project AccountSwapper.xcodeproj -scheme AccountSwapper -configuration Release \
-    -destination 'generic/platform=macOS' -derivedDataPath "$build/DerivedData" \
+"${xcode[@]}" -derivedDataPath "$build/DerivedData" \
     CODE_SIGNING_ALLOWED=NO build
 
 app="$build/DerivedData/Build/Products/Release/Account Swapper.app"

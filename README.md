@@ -25,6 +25,8 @@ Turn on **Allow launcher commands** in **Manage Accounts**. The [launcher extens
 
 On a Mac with Xcode installed, run `./install.sh --check` to build a locally signed copy and check the account order and URL handling. Run `./install.sh --install` to install a local copy in your Applications folder. You can also open `AccountSwapper.xcodeproj` in Xcode. If local re-signing invalidates a saved web app reference, use **Choose Replacement** to select it again.
 
+To prepare a Release archive for separate signing, run `./install.sh --export 42`, replacing `42` with your build number. It creates `build/exports/AccountSwapper-42.xcarchive.zip`.
+
 Account names, a shortcut, and bookmarks for the web apps you choose remain in the app’s local settings. See the [privacy policy](PRIVACY.md).
 
 Released under the [MIT License](LICENSE).
