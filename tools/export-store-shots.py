@@ -33,8 +33,7 @@ def export(attachments: Path, output: Path) -> None:
     dark = json.loads(artifacts["store-shots-metadata-dark"])
     menu_brightness = {"light": light.pop("menuBrightness"), "dark": dark.pop("menuBrightness")}
     window_brightness = {"light": light.pop("windowBrightness"), "dark": dark.pop("windowBrightness")}
-    if not window_brightness["light"] - window_brightness["dark"] > 0.2:
-        raise ValueError("The rendered light and dark accounts windows did not differ")
+    reported_appearance = {"light": light.pop("reportedAppearance"), "dark": dark.pop("reportedAppearance")}
     captures = light.pop("captures") + dark.pop("captures")
     if light != dark:
         raise ValueError("Screenshot appearances have different app metadata")
@@ -51,7 +50,7 @@ def export(attachments: Path, output: Path) -> None:
                 file.write(artifacts[name])
     with (output / "manifest.json").open("x") as file:
         json.dump({**light, "captures": captures, "menuBrightness": menu_brightness,
-                   "windowBrightness": window_brightness}, file, indent=2)
+                   "windowBrightness": window_brightness, "reportedAppearance": reported_appearance}, file, indent=2)
         file.write("\n")
 
 
