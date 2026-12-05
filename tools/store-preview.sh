@@ -53,7 +53,7 @@ rm -f -- "$preview/Contents/embedded.provisionprofile"
 codesign --force --options runtime --timestamp=none --sign "$FORIT_CODESIGN_IDENTITY" \
     --keychain "$FORIT_CODESIGN_KEYCHAIN" --entitlements "$root/Resources/AccountSwapper.entitlements" "$preview"
 codesign --verify --strict "$preview"
-preview_signature=$(codesign -dvv "$preview" 2>&1)
+preview_signature=$(codesign -dvvv --arch arm64 "$preview" 2>&1)
 grep -Fxq "TeamIdentifier=$team" <<< "$preview_signature" || fail 'The preview must use the ForIT team identity.'
 grep -Eq '^Authority=Developer ID Application:' <<< "$preview_signature" || fail 'The preview requires Developer ID signing.'
 

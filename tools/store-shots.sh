@@ -19,9 +19,9 @@ if [[ $(plutil -extract CFBundleIdentifier raw "$info") != io.forit.accountswapp
     exit 65
 fi
 codesign --verify --strict "$app"
-signature=$(codesign -dvv "$app" 2>&1)
 preview_cdhash=${ACCOUNT_SWAPPER_STORE_SHOTS_PREVIEW_CDHASH:-}
 if [[ -n "$preview_cdhash" ]]; then
+    signature=$(codesign -dvvv --arch arm64 "$app" 2>&1)
     if [[ ! $preview_cdhash =~ ^[0-9a-f]{40}$ || ! ${ACCOUNT_SWAPPER_STORE_SHOTS_SOURCE_PACKAGE_SHA256:-} =~ ^[0-9a-f]{64}$ ]] ||
        ! grep -Fxq "CDHash=$preview_cdhash" <<< "$signature" ||
        ! grep -Fxq 'TeamIdentifier=UUSSWWML2A' <<< "$signature" ||
@@ -32,9 +32,12 @@ if [[ -n "$preview_cdhash" ]]; then
     fi
     export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_PREVIEW_CDHASH="$preview_cdhash"
     export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_SOURCE_PACKAGE_SHA256="$ACCOUNT_SWAPPER_STORE_SHOTS_SOURCE_PACKAGE_SHA256"
-elif ! grep -Eq '^Authority=(Apple Distribution|3rd Party Mac Developer Application|Apple Mac OS Application Signing)(:|$)' <<< "$signature"; then
-    printf 'Provide the Apple-signed Account Swapper app.\n' >&2
-    exit 65
+else
+    signature=$(codesign -dvv "$app" 2>&1)
+    if ! grep -Eq '^Authority=(Apple Distribution|3rd Party Mac Developer Application|Apple Mac OS Application Signing)(:|$)' <<< "$signature"; then
+        printf 'Provide the Apple-signed Account Swapper app.\n' >&2
+        exit 65
+    fi
 fi
 
 mkdir -p -- "$2"
