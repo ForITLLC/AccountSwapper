@@ -55,11 +55,11 @@ trap 'exit 143' TERM
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 
 export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_APP="$app"
-export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_OUTPUT="$output"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 xcodebuild -project "$root/Tests/StoreShots/StoreShots.xcodeproj" -scheme StoreShots \
     -destination 'platform=macOS' -derivedDataPath "$scratch" -resultBundlePath "$output/StoreShots.xcresult" \
     -parallel-testing-enabled NO -only-testing:StoreShots/StoreShotsTests/testInstalledApp test \
     CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-test -s "$output/manifest.json"
+xcrun xcresulttool export attachments --path "$output/StoreShots.xcresult" --output-path "$scratch/attachments"
+python3 "$root/tools/export-store-shots.py" "$scratch/attachments" "$output"
 printf '%s\n' "$output/manifest.json"

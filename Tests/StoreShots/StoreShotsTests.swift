@@ -12,7 +12,6 @@ final class StoreShotsTests: XCTestCase {
         continueAfterFailure = false
         let environment = ProcessInfo.processInfo.environment
         let appURL = URL(fileURLWithPath: try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_APP"]))
-        let output = URL(fileURLWithPath: try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_OUTPUT"]))
         let bundle = try XCTUnwrap(Bundle(url: appURL))
         XCTAssertEqual(bundle.bundleIdentifier, bundleID)
         let version = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
@@ -48,7 +47,7 @@ final class StoreShotsTests: XCTestCase {
             XCTAssertTrue(manage.waitForExistence(timeout: 10))
             for label in labels { XCTAssertTrue(app.menuItems[label].exists) }
             menuBrightness.append(try brightness(of: decode(manage.screenshot().pngRepresentation)))
-            captures.append(try capture("menu", appearance: appearance, into: output))
+            captures.append(try capture("menu", appearance: appearance))
 
             manage.click()
             let window = app.windows["Account Swapper"]
@@ -56,7 +55,7 @@ final class StoreShotsTests: XCTestCase {
             for label in labels { XCTAssertTrue(window.staticTexts[label].exists) }
             XCTAssertTrue(window.buttons["Add Web App…"].exists)
             windowBrightness.append(try brightness(of: decode(window.screenshot().pngRepresentation)))
-            captures.append(try capture("manage-accounts", appearance: appearance, into: output))
+            captures.append(try capture("manage-accounts", appearance: appearance))
         }
 
         XCTAssertGreaterThan(windowBrightness[0] - windowBrightness[1], 0.2,
@@ -70,7 +69,7 @@ final class StoreShotsTests: XCTestCase {
                                 sourcePackageSHA256: environment["ACCOUNT_SWAPPER_SHOTS_SOURCE_PACKAGE_SHA256"])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(manifest).write(to: output.appendingPathComponent("manifest.json"), options: .atomic)
+        attach(try encoder.encode(manifest), as: .json, named: "store-shots-metadata")
     }
 
     private struct Manifest: Encodable {
@@ -95,19 +94,26 @@ final class StoreShotsTests: XCTestCase {
         let bytes: Int
     }
 
-    private func capture(_ scene: String, appearance: String, into output: URL) throws -> Capture {
+    private func capture(_ scene: String, appearance: String) throws -> Capture {
         let original = XCUIScreen.main.screenshot().pngRepresentation
         let screenshot = try decode(original)
         let width = screenshot.width
         let height = screenshot.height
         let acceptedSizes = [1280: 800, 1440: 900, 2560: 1600, 2880: 1800]
         XCTAssertEqual(acceptedSizes[width], height, "Set a supported Mac screenshot resolution in the guest.")
-        let filename = "\(scene)-\(appearance.lowercased()).png"
+        let name = "\(scene)-\(appearance.lowercased())"
         let png = try opaqueRGB(original, image: screenshot)
-        try png.write(to: output.appendingPathComponent(filename), options: .withoutOverwriting)
-        return Capture(filename: filename, scene: scene, appearance: appearance.lowercased(),
+        attach(png, as: .png, named: "store-shot-\(name)")
+        return Capture(filename: "\(name).png", scene: scene, appearance: appearance.lowercased(),
                        width: width, height: height, capturedUTC: ISO8601DateFormatter().string(from: Date()),
                        sha256: hex(SHA256.hash(data: png)), bytes: png.count)
+    }
+
+    private func attach(_ data: Data, as type: UTType, named name: String) {
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: type.identifier)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func decode(_ png: Data) throws -> CGImage {
