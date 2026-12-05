@@ -89,7 +89,7 @@ if ! grep -Fxq "TeamIdentifier=$team_id" <<< "$signature" ||
     fail 'The app must carry the provisioning team’s Mac App Store distribution signature.'
 fi
 signed_entitlements="$staging/signed-entitlements.plist"
-codesign -d --entitlements - "$app" > "$signed_entitlements"
+codesign -d --entitlements - --xml "$app" > "$signed_entitlements"
 for entitlement in app-sandbox files.bookmarks.app-scope files.user-selected.read-only; do
     if [[ $(/usr/libexec/PlistBuddy -c "Print :com.apple.security.$entitlement" "$signed_entitlements") != true ]]; then
         fail "The app signature is missing the required $entitlement entitlement."
