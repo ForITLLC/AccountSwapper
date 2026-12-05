@@ -10,7 +10,7 @@ Account Swapper is independent and is not affiliated with Microsoft.
 2. Open the web apps and sign in to the intended account in each one. Complete any sign-in steps in the web app itself.
 3. Open **Manage Accounts** in the Account Swapper menu and choose **Add Web App** for each one. Move accounts up or down to change the shortcut order.
 
-Each shortcut opens its own Safari web app. The menu’s check mark identifies the last web app opened by Account Swapper. If a session has expired, sign in again in that web app. Account Swapper works with the web version of Teams and cannot change the active identity in the Microsoft Teams desktop client.
+Each shortcut opens its own Safari web app. The menu’s check mark identifies the last web app opened by Account Swapper. If a session has expired, sign in again in that web app. Your organization’s Microsoft sign-in policy must allow access in the web app. Account Swapper works with the web version of Teams and cannot change the active identity in the Microsoft Teams desktop client.
 
 ## Raycast and Tinycast
 
@@ -23,7 +23,7 @@ Turn on **Allow launcher commands** in **Manage Accounts**. The [launcher extens
 
 ## Build from source
 
-On a Mac with Xcode installed, run `./install.sh --check` to build a locally signed copy and check the account order and URL handling. Run `./install.sh --install` to install a local copy in your Applications folder. You can also open `AccountSwapper.xcodeproj` in Xcode.
+On a Mac with Xcode installed, run `./install.sh --check` to build a locally signed copy and check the account order and URL handling. Run `./install.sh --install` to install a local copy in your Applications folder. You can also open `AccountSwapper.xcodeproj` in Xcode. If local re-signing invalidates a saved web app reference, use **Choose Replacement** to select it again.
 
 Account names, a shortcut, and bookmarks for the web apps you choose remain in the app’s local settings. See the [privacy policy](PRIVACY.md).
 

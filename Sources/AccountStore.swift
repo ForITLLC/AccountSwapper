@@ -21,6 +21,10 @@ final class AccountStore: ObservableObject {
     private var removedIndex = 0
     private lazy var globalShortcut = GlobalShortcut { [weak self] in self?.openNext() }
 
+    var canOpenPrevious: Bool {
+        accounts.count > 1 && accounts.contains(where: { $0.id == previous && $0.id != lastOpened })
+    }
+
     init() {
         let preferences = UserDefaults.standard
         let roster = preferences.data(forKey: "Accounts")
@@ -30,6 +34,7 @@ final class AccountStore: ObservableObject {
         allowLauncherCommands = preferences.bool(forKey: "AllowLauncherCommands")
         if let record = preferences.data(forKey: "Shortcut") {
             shortcut = try? JSONDecoder().decode(Shortcut.self, from: record)
+            if shortcut == nil { shortcutProblem = "The saved shortcut could not be read. Record a new shortcut." }
         } else if !preferences.bool(forKey: "ShortcutCleared") {
             shortcut = .standard
         }
@@ -39,15 +44,22 @@ final class AccountStore: ObservableObject {
     }
 
     func registerShortcut() {
-        if let shortcut, !globalShortcut.register(shortcut) {
-            shortcutProblem = "\(shortcut.display) is unavailable. Record another shortcut."
+        if let shortcut {
+            shortcutProblem = globalShortcut.register(shortcut) ? nil : "\(shortcut.display) is unavailable. Record another shortcut."
         }
+        if shortcutProblem != nil { onNeedsAttention?() }
     }
 
-    func updateShortcut(_ choice: Shortcut) {
-        if choice == shortcut && shortcutProblem == nil { return }
+    func beginRecordingShortcut() {
+        globalShortcut.clear()
+    }
+
+    func finishRecordingShortcut(_ choice: Shortcut?) {
+        guard let choice else { return registerShortcut() }
         guard globalShortcut.register(choice) else {
-            shortcutProblem = "\(choice.display) is unavailable. Record another shortcut."
+            let restored = shortcut.map { globalShortcut.register($0) } ?? false
+            shortcutProblem = restored ? "\(choice.display) is unavailable. Your previous shortcut is still active."
+                : "\(choice.display) is unavailable. Record another shortcut."
             return
         }
         shortcut = choice
@@ -72,16 +84,22 @@ final class AccountStore: ObservableObject {
         panel.allowedContentTypes = [.applicationBundle]
         panel.canChooseDirectories = false
         panel.treatsFilePackagesAsDirectories = false
-        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
-        panel.beginSheetModal(for: window) { [weak self] response in
+        if let home = NSHomeDirectoryForUser(NSUserName()) {
+            panel.directoryURL = URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent("Applications", isDirectory: true)
+        }
+        let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.saveWebApp(url, replacing: existing)
+        }
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            panel.beginSheetModal(for: window, completionHandler: completion)
+        } else {
+            panel.begin(completionHandler: completion)
         }
     }
 
     private func saveWebApp(_ url: URL, replacing existing: Account?) {
-        guard let app = Bundle(url: url), let identifier = app.bundleIdentifier,
+        guard let identifier = Self.bundleIdentifier(at: url),
               identifier.hasPrefix("com.apple.Safari.WebApp.") else {
             message = "Choose an app created with Safari’s File → Add to Dock."
             return
@@ -111,6 +129,14 @@ final class AccountStore: ObservableObject {
                              includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
+    private static func bundleIdentifier(at url: URL) -> String? {
+        let plist = url.appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: plist),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return nil }
+        return info["CFBundleIdentifier"] as? String
+    }
+
     func rename(_ account: Account, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
@@ -134,11 +160,13 @@ final class AccountStore: ObservableObject {
 
     func undoRemoval() {
         guard let account = removedAccount else { return }
+        defer { removedAccount = nil }
         if !accounts.contains(where: { $0.bundleIdentifier == account.bundleIdentifier }) {
             accounts.insert(account, at: min(removedIndex, accounts.count))
             saveAccounts()
+        } else {
+            message = "This web app is already on your account list."
         }
-        removedAccount = nil
     }
 
     private func saveAccounts() {
@@ -159,7 +187,7 @@ final class AccountStore: ObservableObject {
     }
 
     func openPrevious() {
-        guard let account = accounts.first(where: { $0.id == previous && $0.id != lastOpened }) else { return }
+        guard canOpenPrevious, let account = accounts.first(where: { $0.id == previous }) else { return }
         open(account)
     }
 
@@ -174,7 +202,7 @@ final class AccountStore: ObservableObject {
             openFailed(account)
             return
         }
-        guard Bundle(url: url)?.bundleIdentifier == account.bundleIdentifier else {
+        guard Self.bundleIdentifier(at: url) == account.bundleIdentifier else {
             url.stopAccessingSecurityScopedResource()
             openFailed(account)
             return

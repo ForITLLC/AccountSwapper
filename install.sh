@@ -25,18 +25,38 @@ xcodebuild -project AccountSwapper.xcodeproj -scheme AccountSwapper -configurati
     CODE_SIGNING_ALLOWED=NO build
 
 app="$build/DerivedData/Build/Products/Release/Account Swapper.app"
-codesign --force --sign - --entitlements Resources/AccountSwapper.entitlements "$app"
+codesign --force --sign - --options runtime --entitlements Resources/AccountSwapper.entitlements "$app"
 codesign --verify --strict "$app"
 
 if [[ "$mode" == --install ]]; then
     mkdir -p "$HOME/Applications"
     target="$HOME/Applications/Account Swapper.app"
-    if [[ -e "$target/Contents/_MASReceipt/receipt" ]]; then
-        printf 'The Mac App Store copy is already installed at %s.\n' "$target" >&2
+    if [[ -e "$target/Contents/_MASReceipt/receipt" || -e '/Applications/Account Swapper.app/Contents/_MASReceipt/receipt' ]]; then
+        printf 'The Mac App Store copy of Account Swapper is already installed.\n' >&2
         exit 73
     fi
-    ditto "$app" "$target"
-    codesign --verify --strict "$target"
+    if [[ -e "$target" ]]; then
+        bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$target/Contents/Info.plist")
+        if [[ "$bundle_id" != io.forit.accountswapper ]]; then
+            printf 'The install destination belongs to another app: %s\n' "$target" >&2
+            exit 73
+        fi
+    fi
+    staging=$(mktemp -d "$HOME/Applications/.account-swapper.XXXXXXXX")
+    staged_app="$staging/Account Swapper.app"
+    backup="$staging/Previous Account Swapper.app"
+    ditto "$app" "$staged_app"
+    codesign --verify --strict "$staged_app"
+    if [[ -e "$target" ]]; then mv "$target" "$backup"; fi
+    if ! mv "$staged_app" "$target"; then
+        if [[ -e "$backup" && ! -e "$target" ]]; then mv "$backup" "$target"; fi
+        exit 73
+    fi
+    if [[ -e "$backup" ]]; then
+        printf 'Previous local build kept at %s\n' "$backup"
+    else
+        rmdir "$staging"
+    fi
     printf '%s\n' "$target"
 else
     printf '%s\n' "$app"

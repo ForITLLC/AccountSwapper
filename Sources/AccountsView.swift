@@ -64,14 +64,19 @@ struct AccountsView: View {
             }
             Section("Shortcut") {
                 LabeledContent("Open Next Account") {
-                    ShortcutRecorder(shortcut: store.shortcut, onRecord: store.updateShortcut)
-                        .fixedSize()
-                    if store.shortcut != nil {
-                        Button("Clear") { store.clearShortcut() }
+                    HStack {
+                        ShortcutRecorder(shortcut: store.shortcut, onStart: store.beginRecordingShortcut,
+                                         onFinish: store.finishRecordingShortcut)
+                            .fixedSize()
+                        if store.shortcut != nil {
+                            Button("Clear") { store.clearShortcut() }
+                        }
                     }
                 }
                 if let problem = store.shortcutProblem {
-                    Text(problem).foregroundStyle(.secondary)
+                    Text(problem)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Toggle("Allow launcher commands", isOn: $store.allowLauncherCommands)
                     .help("Allow Raycast and Tinycast to open the account list or the next account.")
@@ -96,12 +101,14 @@ struct AccountsView: View {
 private struct RenameAccountView: View {
     @Environment(\.dismiss) private var dismiss
     @State var name: String
+    @FocusState private var nameFocused: Bool
     var save: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Rename Account").font(.headline)
             TextField("Account name", text: $name)
+                .focused($nameFocused)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
@@ -116,5 +123,6 @@ private struct RenameAccountView: View {
         }
         .padding()
         .frame(width: 320)
+        .onAppear { nameFocused = true }
     }
 }

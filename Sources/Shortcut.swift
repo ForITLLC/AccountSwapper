@@ -55,9 +55,11 @@ struct Shortcut: Codable, Equatable {
 }
 
 final class GlobalShortcut {
+    private static let signature: OSType = 0x41535750
     private var handler: EventHandlerRef?
     private var reference: EventHotKeyRef?
     private var nextID: UInt32 = 1
+    private var registeredID: UInt32?
     private let action: @MainActor () -> Void
 
     init(action: @escaping @MainActor () -> Void) {
@@ -67,21 +69,31 @@ final class GlobalShortcut {
     func register(_ shortcut: Shortcut) -> Bool {
         if handler == nil {
             var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            let result = InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
-                guard let context else { return OSStatus(eventNotHandledErr) }
+            let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+                guard let event, let context else { return OSStatus(eventNotHandledErr) }
                 let shortcut = Unmanaged<GlobalShortcut>.fromOpaque(context).takeUnretainedValue()
-                DispatchQueue.main.async { shortcut.action() }
+                var identifier = EventHotKeyID()
+                let result = GetEventParameter(event, EventParamName(kEventParamDirectObject),
+                                               EventParamType(typeEventHotKeyID), nil,
+                                               MemoryLayout<EventHotKeyID>.size, nil, &identifier)
+                guard result == noErr, identifier.signature == GlobalShortcut.signature,
+                      identifier.id == shortcut.registeredID else { return OSStatus(eventNotHandledErr) }
+                let eventID = identifier.id
+                DispatchQueue.main.async {
+                    if eventID == shortcut.registeredID { shortcut.action() }
+                }
                 return noErr
             }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), &handler)
             guard result == noErr else { return false }
         }
-        let identifier = EventHotKeyID(signature: 0x41535750, id: nextID)
+        let identifier = EventHotKeyID(signature: Self.signature, id: nextID)
         var registration: EventHotKeyRef?
         let result = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, identifier,
                                          GetApplicationEventTarget(), 0, &registration)
         guard result == noErr, let registration else { return false }
         clear()
         reference = registration
+        registeredID = identifier.id
         nextID &+= 1
         return true
     }
@@ -89,6 +101,7 @@ final class GlobalShortcut {
     func clear() {
         if let reference { UnregisterEventHotKey(reference) }
         reference = nil
+        registeredID = nil
     }
 
     deinit {
@@ -99,7 +112,8 @@ final class GlobalShortcut {
 
 struct ShortcutRecorder: NSViewRepresentable {
     var shortcut: Shortcut?
-    var onRecord: (Shortcut) -> Void
+    var onStart: () -> Void
+    var onFinish: (Shortcut?) -> Void
 
     func makeNSView(context: Context) -> RecorderButton {
         RecorderButton()
@@ -107,22 +121,24 @@ struct ShortcutRecorder: NSViewRepresentable {
 
     func updateNSView(_ button: RecorderButton, context: Context) {
         button.shortcut = shortcut
-        button.onRecord = onRecord
+        button.onStart = onStart
+        button.onFinish = onFinish
     }
 }
 
 final class RecorderButton: NSButton {
-    var onRecord: ((Shortcut) -> Void)?
-    var shortcut: Shortcut? { didSet { if !recording { updateTitle() } } }
+    var onStart: (() -> Void)?
+    var onFinish: ((Shortcut?) -> Void)?
+    var shortcut: Shortcut? { didSet { if keyMonitor == nil { updateTitle() } } }
 
-    private var recording = false
+    private var keyMonitor: Any?
+    private var focusObserver: NSObjectProtocol?
 
     init() {
         super.init(frame: .zero)
         bezelStyle = .rounded
         target = self
         action = #selector(beginRecording)
-        setAccessibilityLabel("Record global shortcut")
         updateTitle()
     }
 
@@ -131,37 +147,66 @@ final class RecorderButton: NSButton {
     override var acceptsFirstResponder: Bool { true }
 
     @objc private func beginRecording() {
-        guard window?.makeFirstResponder(self) == true else { return }
-        recording = true
+        guard keyMonitor == nil, let window, window.makeFirstResponder(self) else { return }
+        onStart?()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.window === self.window else { return event }
+            self.record(event)
+            return nil
+        }
+        guard keyMonitor != nil else {
+            onFinish?(nil)
+            return
+        }
+        focusObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
+                                                               object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finishRecording(nil) }
+        }
         title = "Press a shortcut…"
-        setAccessibilityValue("Recording. Press Escape to cancel.")
+        announce("Recording shortcut. Press Escape to cancel.")
     }
 
-    override func keyDown(with event: NSEvent) {
-        guard recording else { return super.keyDown(with: event) }
+    private func record(_ event: NSEvent) {
+        if event.isARepeat { return }
         if Int(event.keyCode) == kVK_Escape {
-            finishRecording()
+            finishRecording(nil)
         } else if let choice = Shortcut(event: event) {
-            finishRecording()
-            onRecord?(choice)
+            finishRecording(choice)
         } else {
             title = "Try ⌃, ⌥, ⌘, or F1–F20"
-            setAccessibilityValue("Use a modifier or a function key.")
+            announce("Use Control, Option, Command, or a function key.")
         }
     }
 
     override func resignFirstResponder() -> Bool {
-        finishRecording()
+        finishRecording(nil)
         return super.resignFirstResponder()
     }
 
-    private func finishRecording() {
-        recording = false
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { finishRecording(nil) }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    private func finishRecording(_ choice: Shortcut?) {
+        guard let keyMonitor else { return }
+        NSEvent.removeMonitor(keyMonitor)
+        self.keyMonitor = nil
+        if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }
+        focusObserver = nil
         updateTitle()
+        onFinish?(choice)
     }
 
     private func updateTitle() {
         title = shortcut?.display ?? "Record Shortcut…"
-        setAccessibilityValue(shortcut?.spoken ?? "No shortcut")
+        setAccessibilityLabel("Record global shortcut. \(shortcut?.spoken ?? "No shortcut")")
+    }
+
+    private func announce(_ message: String) {
+        NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [
+            .announcement: message,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 }

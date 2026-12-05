@@ -17,6 +17,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var accountsWindow: NSWindow?
 
+    override init() {
+        super.init()
+        store.onNeedsAttention = { [weak self] in self?.showAccounts() }
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let mainMenu = NSMenu()
+        let appMenu = NSMenu()
+        addItem("About Account Swapper", action: #selector(showAbout), to: appMenu)
+        appMenu.addItem(.separator())
+        addItem("Quit Account Swapper", action: #selector(quit), key: "q", to: appMenu)
+        let appItem = NSMenuItem()
+        appItem.submenu = appMenu
+        mainMenu.addItem(appItem)
+
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: NSSelectorFromString("redo:"), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let editItem = NSMenuItem()
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let windowItem = NSMenuItem()
+        windowItem.submenu = windowMenu
+        mainMenu.addItem(windowItem)
+        NSApp.mainMenu = mainMenu
+        NSApp.windowsMenu = windowMenu
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "arrow.left.arrow.right", accessibilityDescription: "Account Swapper")
@@ -25,7 +61,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
-        store.onNeedsAttention = { [weak self] in self?.showAccounts() }
         store.registerShortcut()
         if store.accounts.isEmpty { showAccounts() }
     }
@@ -47,8 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         addItem("Open Next Account", action: #selector(openNext), to: menu)
-        if let previous = store.previous, previous != store.lastOpened,
-           store.accounts.contains(where: { $0.id == previous }) {
+        if store.canOpenPrevious {
             addItem("Open Previous Account", action: #selector(openPrevious), to: menu)
         }
         if !store.accounts.isEmpty {
@@ -86,8 +120,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.setFrameAutosaveName("Accounts")
             accountsWindow = window
         }
-        NSApp.activate()
         accountsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        if !NSApp.isActive { accountsWindow?.orderFrontRegardless() }
     }
 
     @objc private func openNext() { store.openNext() }
@@ -103,7 +138,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showAbout() {
         NSApp.activate()
         NSApp.orderFrontStandardAboutPanel(options: [
-            .credits: NSAttributedString(string: "Account Swapper is an independent app and is not affiliated with Microsoft."),
+            .credits: NSAttributedString(
+                string: "Account Swapper is an independent app and is not affiliated with Microsoft.",
+                attributes: [.foregroundColor: NSColor.labelColor]
+            ),
         ])
     }
 
