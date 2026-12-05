@@ -11,7 +11,8 @@ def export(attachments: Path, output: Path) -> None:
     filenames = {f"{scene}-{appearance}.png" for scene in ("menu", "manage-accounts")
                  for appearance in ("light", "dark")}
     expected = {f"store-shot-{Path(filename).stem}": filename for filename in filenames}
-    expected["store-shots-metadata"] = "manifest.json"
+    expected["store-shots-metadata-light"] = None
+    expected["store-shots-metadata-dark"] = None
     artifacts = {}
     result = json.loads((attachments / "manifest.json").read_bytes())
     for test in result:
@@ -28,8 +29,14 @@ def export(attachments: Path, output: Path) -> None:
 
     if artifacts.keys() != expected.keys():
         raise ValueError(f"Missing screenshot attachments: {sorted(expected.keys() - artifacts.keys())}")
-    metadata = json.loads(artifacts["store-shots-metadata"])
-    captures = metadata["captures"]
+    light = json.loads(artifacts["store-shots-metadata-light"])
+    dark = json.loads(artifacts["store-shots-metadata-dark"])
+    for measurement in ("menuBrightness", "windowBrightness"):
+        if not light.pop(measurement) - dark.pop(measurement) > 0.2:
+            raise ValueError(f"The rendered light and dark appearances did not differ: {measurement}")
+    captures = light.pop("captures") + dark.pop("captures")
+    if light != dark:
+        raise ValueError("Screenshot appearances have different app metadata")
     if len(captures) != len(filenames) or {capture["filename"] for capture in captures} != filenames:
         raise ValueError("Unexpected screenshot manifest entries")
     for capture in captures:
@@ -38,8 +45,12 @@ def export(attachments: Path, output: Path) -> None:
             raise ValueError(f"Screenshot digest mismatch: {capture['filename']}")
 
     for name, filename in expected.items():
-        with (output / filename).open("xb") as file:
-            file.write(artifacts[name])
+        if filename:
+            with (output / filename).open("xb") as file:
+                file.write(artifacts[name])
+    with (output / "manifest.json").open("x") as file:
+        json.dump({**light, "captures": captures}, file, indent=2)
+        file.write("\n")
 
 
 if __name__ == "__main__":

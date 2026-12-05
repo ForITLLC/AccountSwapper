@@ -6,7 +6,7 @@ Run the installed-app test in an isolated guest as `forit-gui-test`, with that u
 ./install.sh --store-shots "/Applications/Account Swapper.app" /private/path/to/empty-output
 ```
 
-The test project builds an XCTest runner and uses the installed candidate unchanged. The runner passes the Teams Work and Teams Projects records and each appearance as launch arguments. Those fixture records have empty bookmarks, so this test checks the installed app's rendered menu and account manager. Account setup and live Teams switching have separate acceptance tests. The argument defaults leave the user's persistent account records and system appearance in place.
+The test project builds an XCTest runner and uses the installed candidate unchanged. The runner passes the Teams Work and Teams Projects records as launch arguments, leaving persistent account records in place. The fixture records have empty bookmarks, so the test checks the installed app's rendered menu and account manager. Account setup and live Teams switching have separate acceptance tests. The launcher applies light and dark appearance to the guest for each test run and restores its original appearance settings on exit.
 
 On success the output contains four full-display opaque RGB PNGs and `manifest.json` with their dimensions, file hashes, capture times, appearance and installed bundle metadata. The test records these files as attachments in `StoreShots.xcresult`. The launcher exports them and checks the PNGs against the manifest. The captures use the original display dimensions and composition. If XCTest encodes an alpha channel, the runner re-encodes the opaque display pixels as RGB for Apple.
 
