@@ -44,8 +44,14 @@ struct Shortcut: Codable, Equatable {
             self.init(keyCode: UInt32(code), modifiers: modifiers, keyName: functionKey)
             return
         }
-        guard modifiers & UInt32(controlKey | optionKey | cmdKey) != 0,
-              let characters = event.charactersIgnoringModifiers,
+        let safeModifiers = modifiers & UInt32(controlKey | optionKey) != 0
+            || modifiers & UInt32(cmdKey | shiftKey) == UInt32(cmdKey | shiftKey)
+        guard safeModifiers else { return nil }
+        if code == kVK_Space {
+            self.init(keyCode: UInt32(code), modifiers: modifiers, keyName: "Space")
+            return
+        }
+        guard let characters = event.charactersIgnoringModifiers,
               characters.count == 1,
               let scalar = characters.unicodeScalars.first,
               CharacterSet.alphanumerics.union(.punctuationCharacters).union(.symbols).contains(scalar)
@@ -149,8 +155,20 @@ final class RecorderButton: NSButton {
     @objc private func beginRecording() {
         guard keyMonitor == nil, let window, window.makeFirstResponder(self) else { return }
         onStart?()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === self.window else { return event }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self else { return event }
+            if event.type != .keyDown {
+                let clickedRecorder = event.window === self.window
+                    && self.bounds.contains(self.convert(event.locationInWindow, from: nil))
+                self.finishRecording(nil)
+                return clickedRecorder ? nil : event
+            }
+            guard event.window === self.window else { return event }
+            let shortcutModifiers: NSEvent.ModifierFlags = [.control, .option, .command]
+            if Int(event.keyCode) == kVK_Tab, event.modifierFlags.intersection(shortcutModifiers).isEmpty {
+                self.finishRecording(nil)
+                return event
+            }
             self.record(event)
             return nil
         }
@@ -162,7 +180,8 @@ final class RecorderButton: NSButton {
                                                                object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.finishRecording(nil) }
         }
-        title = "Press a shortcut…"
+        title = "Recording… (Esc)"
+        setAccessibilityLabel("Recording a shortcut. Press Escape to cancel.")
         announce("Recording shortcut. Press Escape to cancel.")
     }
 
@@ -173,8 +192,7 @@ final class RecorderButton: NSButton {
         } else if let choice = Shortcut(event: event) {
             finishRecording(choice)
         } else {
-            title = "Try ⌃, ⌥, ⌘, or F1–F20"
-            announce("Use Control, Option, Command, or a function key.")
+            announce("Use Control, Option, Command plus Shift, or a function key. Press Escape to cancel.")
         }
     }
 

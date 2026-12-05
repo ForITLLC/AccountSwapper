@@ -20,7 +20,6 @@ struct AccountsView: View {
                             Text(account.name)
                             if store.lastOpened == account.id {
                                 Text("Last opened")
-                                    .foregroundStyle(.secondary)
                                     .font(.caption)
                             }
                         }
@@ -42,6 +41,7 @@ struct AccountsView: View {
                             Image(systemName: "ellipsis.circle")
                         }
                         .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
                         .fixedSize()
                         .accessibilityLabel("Manage \(account.name)")
                     }
@@ -70,6 +70,7 @@ struct AccountsView: View {
                             .fixedSize()
                         if store.shortcut != nil {
                             Button("Clear") { store.clearShortcut() }
+                                .accessibilityLabel("Clear global shortcut")
                         }
                     }
                 }
