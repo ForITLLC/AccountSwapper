@@ -1,0 +1,11 @@
+.DS_Store
+build/
+*.xcuserstate
+xcuserdata/
+node_modules/
+raycast/dist/
+.raycast-swift-build/
+.raycast-swift-bin/
+*.p8
+*.p12
+*.provisionprofile
