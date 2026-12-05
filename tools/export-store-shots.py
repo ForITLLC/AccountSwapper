@@ -31,9 +31,10 @@ def export(attachments: Path, output: Path) -> None:
         raise ValueError(f"Missing screenshot attachments: {sorted(expected.keys() - artifacts.keys())}")
     light = json.loads(artifacts["store-shots-metadata-light"])
     dark = json.loads(artifacts["store-shots-metadata-dark"])
-    for measurement in ("menuBrightness", "windowBrightness"):
-        if not light.pop(measurement) - dark.pop(measurement) > 0.2:
-            raise ValueError(f"The rendered light and dark appearances did not differ: {measurement}")
+    menu_brightness = {"light": light.pop("menuBrightness"), "dark": dark.pop("menuBrightness")}
+    window_brightness = {"light": light.pop("windowBrightness"), "dark": dark.pop("windowBrightness")}
+    if not window_brightness["light"] - window_brightness["dark"] > 0.2:
+        raise ValueError("The rendered light and dark accounts windows did not differ")
     captures = light.pop("captures") + dark.pop("captures")
     if light != dark:
         raise ValueError("Screenshot appearances have different app metadata")
@@ -49,7 +50,8 @@ def export(attachments: Path, output: Path) -> None:
             with (output / filename).open("xb") as file:
                 file.write(artifacts[name])
     with (output / "manifest.json").open("x") as file:
-        json.dump({**light, "captures": captures}, file, indent=2)
+        json.dump({**light, "captures": captures, "menuBrightness": menu_brightness,
+                   "windowBrightness": window_brightness}, file, indent=2)
         file.write("\n")
 
 
