@@ -39,6 +39,8 @@ Run `./install.sh --check` to build a locally signed Safari edition and check ac
 
 To prepare a Release archive for separate signing, run `./install.sh --export 42`, replacing `42` with your build number. It creates `build/exports/AccountSwapper-42.xcarchive.zip`.
 
+To package that archive for the Mac App Store, run `./install.sh --store-package 42 /path/to/AccountSwapper-42.xcarchive.zip ARCHIVE_SHA256` on the signing Mac. Use the archive’s SHA-256 from the build receipt. Set `ACCOUNT_SWAPPER_STORE_KEYCHAIN` to the job’s keychain path, `ACCOUNT_SWAPPER_STORE_PROFILE` to the Mac App Store provisioning profile for `io.forit.accountswapper`, and `ACCOUNT_SWAPPER_STORE_APP_IDENTITY` and `ACCOUNT_SWAPPER_STORE_INSTALLER_IDENTITY` to the matching distribution identities. The command prints the verified installer’s SHA-256 and path under `build/store/`. Use that package for the separate App Store Connect upload.
+
 Account settings stay on your Mac. See the [privacy policy](PRIVACY.md).
 
 Released under the [MIT License](LICENSE).
