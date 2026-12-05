@@ -53,20 +53,10 @@ struct TeamsDesktop {
         guard let target = requested ?? next ?? roster.first else { throw Failure.noAccount }
         if current == target { return target }
 
-        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: Self.dockID).first,
-              let tile = teamsTile(in: root(dock), bundleURL: teams.bundleURL),
-              action("AXShowMenu", on: tile) else { throw Failure.missingMenu }
-        guard let menu = await waitForValue(attempts: 8, operation: { children(of: tile).first(where: isMenu) }) else {
-            _ = action(kAXCancelAction, on: tile)
-            throw Failure.missingMenu
-        }
-
-        do {
-            let row = try await accountRow(target.address, menu: menu)
-            guard action(kAXPressAction, on: row) else { throw Failure.noAccount }
-        } catch {
+        let (menu, row) = try await findAccountRow(target.address, teams: teams)
+        guard action(kAXPressAction, on: row) else {
             _ = action(kAXCancelAction, on: menu)
-            throw error
+            throw Failure.unconfirmed
         }
         guard await waitForValue(attempts: 45, operation: {
             guard let title = windowTitle(of: teamElement),
@@ -74,6 +64,30 @@ struct TeamsDesktop {
             return target
         }) != nil else { throw Failure.unconfirmed }
         return target
+    }
+
+    private func findAccountRow(_ address: String, teams: NSRunningApplication) async throws -> (AXUIElement, AXUIElement) {
+        var reason = Failure.missingMenu
+        for attempt in 0..<3 {
+            if attempt > 0 { try await Task.sleep(for: .milliseconds(500)) }
+            guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: Self.dockID).first,
+                  let tile = teamsTile(in: root(dock), bundleURL: teams.bundleURL),
+                  action("AXShowMenu", on: tile) else { continue }
+            guard let menu = await waitForValue(attempts: 8, operation: { children(of: tile).first(where: isMenu) }) else {
+                _ = action(kAXCancelAction, on: tile)
+                continue
+            }
+            do {
+                return (menu, try await accountRow(address, menu: menu))
+            } catch Failure.noAccount {
+                _ = action(kAXCancelAction, on: menu)
+                reason = .noAccount
+            } catch {
+                _ = action(kAXCancelAction, on: menu)
+                throw error
+            }
+        }
+        throw reason
     }
 
     private func prepareTeams() async throws -> NSRunningApplication {
@@ -126,11 +140,9 @@ struct TeamsDesktop {
     }
 
     private func windowTitle(of app: AXUIElement) -> String? {
-        if let window = element(kAXFocusedWindowAttribute, of: app) {
-            return title(of: window)
-        }
-        if let window = element(kAXMainWindowAttribute, of: app) {
-            return title(of: window)
+        for name in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            if let window = element(name, of: app), let value = title(of: window),
+               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return value }
         }
         let windows = elements(kAXWindowsAttribute, of: app)
         return windows.count == 1 ? windows.first.flatMap(title) : nil

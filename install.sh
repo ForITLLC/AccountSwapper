@@ -30,6 +30,9 @@ if [[ "$mode" == --desktop-check || "$mode" == --desktop-release ]]; then
         [[ "$ACCOUNT_SWAPPER_SIGN_IDENTITY" == 'Developer ID Application: '* ]] || usage
         if [[ -n "${ACCOUNT_SWAPPER_NOTARY_PROFILE:-}" ]]; then
             notary_auth=(--keychain-profile "$ACCOUNT_SWAPPER_NOTARY_PROFILE")
+            if [[ -n "${ACCOUNT_SWAPPER_KEYCHAIN:-}" ]]; then
+                notary_auth+=(--keychain "$ACCOUNT_SWAPPER_KEYCHAIN")
+            fi
         else
             : "${NOTARY_KEY:?Use the approved path to the notary key on the signing Mac}"
             : "${NOTARY_KEY_ID:?Set the approved notary key ID}"
@@ -40,13 +43,12 @@ if [[ "$mode" == --desktop-check || "$mode" == --desktop-release ]]; then
         if [[ -n "${ACCOUNT_SWAPPER_KEYCHAIN:-}" ]]; then
             signing+=(--keychain "$ACCOUNT_SWAPPER_KEYCHAIN")
         fi
-    else
-        xcrun swiftc -D DESKTOP_TEAMS Sources/Account.swift Sources/TeamsDesktop.swift Tests/main.swift -o "$build/desktop-tests"
-        "$build/desktop-tests"
     fi
 
     staging=$(mktemp -d "$build/.desktop.XXXXXXXX")
     trap 'rm -rf -- "$staging"' EXIT
+    xcrun swiftc -D DESKTOP_TEAMS Sources/Account.swift Sources/TeamsDesktop.swift Tests/main.swift -o "$staging/desktop-tests"
+    "$staging/desktop-tests"
     "${xcode[@]}" -derivedDataPath "$staging/DerivedData" CODE_SIGNING_ALLOWED=NO CODE_SIGN_ENTITLEMENTS= \
         ENABLE_APP_SANDBOX=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DESKTOP_TEAMS \
         PRODUCT_BUNDLE_IDENTIFIER=io.forit.accountswapper.desktop 'PRODUCT_NAME=Account Swapper Desktop' \
@@ -54,9 +56,14 @@ if [[ "$mode" == --desktop-check || "$mode" == --desktop-release ]]; then
     app="$staging/DerivedData/Build/Products/Release/Account Swapper Desktop.app"
     plist="$app/Contents/Info.plist"
     [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist") == io.forit.accountswapper.desktop ]]
+    [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist") == "${2:-1}" ]]
     [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist") == forit-account-swapper-desktop ]]
     codesign --force "${signing[@]}" "$app"
     codesign --verify --strict "$app"
+    if codesign -d --entitlements - "$app" 2>/dev/null | grep -q 'com.apple.security.app-sandbox'; then
+        printf 'The desktop edition was unexpectedly sandboxed.\n' >&2
+        exit 65
+    fi
     if [[ "$mode" == --desktop-check ]]; then
         ditto -c -k --sequesterRsrc --keepParent "$app" "$staging/check.zip"
         mv -f "$staging/check.zip" "$build/AccountSwapperDesktop-check.zip"

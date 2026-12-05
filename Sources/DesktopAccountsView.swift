@@ -9,7 +9,7 @@ final class DesktopAccountStore: ObservableObject {
     @Published private(set) var shortcut: Shortcut?
     @Published private(set) var shortcutProblem: String?
     @Published private(set) var message: String?
-    @Published private(set) var trusted = AXIsProcessTrusted()
+    @Published private(set) var trusted: Bool
     @Published private(set) var switching = false
     @Published private(set) var removed: DesktopAccount?
     @Published var allowLauncherCommands = UserDefaults.standard.bool(forKey: "AllowLauncherCommands") {
@@ -20,7 +20,8 @@ final class DesktopAccountStore: ObservableObject {
     private var removedIndex = 0
     private lazy var globalShortcut = GlobalShortcut { [weak self] in self?.openNext() }
 
-    init() {
+    init(trusted: Bool = AXIsProcessTrusted()) {
+        self.trusted = trusted
         let defaults = UserDefaults.standard
         if let data = defaults.data(forKey: "DesktopAccounts") {
             accounts = (try? JSONDecoder().decode([DesktopAccount].self, from: data)) ?? []
@@ -59,8 +60,9 @@ final class DesktopAccountStore: ObservableObject {
     func finishRecordingShortcut(_ choice: Shortcut?) {
         guard let choice else { return registerShortcut() }
         guard globalShortcut.register(choice) else {
-            registerShortcut()
-            shortcutProblem = "\(choice.display) is unavailable. Record another shortcut."
+            let restored = shortcut.map { globalShortcut.register($0) } ?? false
+            shortcutProblem = restored ? "\(choice.display) is unavailable. Your previous shortcut is still active."
+                : "\(choice.display) is unavailable. Record another shortcut."
             return
         }
         shortcut = choice
@@ -195,7 +197,10 @@ struct DesktopAccountsView: View {
                             if store.lastOpened == account.id { Text("Last verified in Teams").font(.caption) }
                         }
                         Spacer()
-                        if !account.key.isEmpty { Text(account.key.uppercased()).font(.system(.body, design: .monospaced)) }
+                        if !account.key.isEmpty {
+                            Text(account.key.uppercased()).font(.system(.body, design: .monospaced))
+                                .accessibilityLabel("Account menu key \(account.key.uppercased())")
+                        }
                         Button("Switch") { store.open(account) }
                             .disabled(!store.trusted || store.switching)
                             .accessibilityLabel("Switch to \(account.name)")
@@ -224,7 +229,10 @@ struct DesktopAccountsView: View {
                     HStack {
                         ShortcutRecorder(shortcut: store.shortcut, onStart: store.beginRecordingShortcut,
                                          onFinish: store.finishRecordingShortcut).fixedSize()
-                        if store.shortcut != nil { Button("Clear") { store.clearShortcut() } }
+                        if store.shortcut != nil {
+                            Button("Clear") { store.clearShortcut() }
+                                .accessibilityLabel("Clear global shortcut")
+                        }
                     }
                 }
                 if let problem = store.shortcutProblem { Text(problem).fixedSize(horizontal: false, vertical: true) }

@@ -79,8 +79,8 @@ struct AccountsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Toggle("Allow launcher commands", isOn: $store.allowLauncherCommands)
-                    .help("Allow Raycast and Tinycast to open the account list or the next account.")
+                Toggle("Allow local URL commands", isOn: $store.allowLauncherCommands)
+                    .help("Allow links on this Mac to open the list or the next Safari web app.")
             }
         }
         .formStyle(.grouped)
