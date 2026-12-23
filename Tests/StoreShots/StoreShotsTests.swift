@@ -6,7 +6,8 @@ import XCTest
 
 final class StoreShotsTests: XCTestCase {
     private let labels = ["Teams Work", "Teams Projects"]
-    private let bundleID = "io.forit.accountswapper"
+    private let storeBundleID = "io.forit.accountswapper"
+    private let desktopBundleID = "io.forit.accountswapper.desktop"
 
     func testInstalledApp() throws {
         continueAfterFailure = false
@@ -15,40 +16,62 @@ final class StoreShotsTests: XCTestCase {
         XCTAssertTrue(["light", "dark"].contains(appearance))
         let appURL = URL(fileURLWithPath: try XCTUnwrap(environment["ACCOUNT_SWAPPER_SHOTS_APP"]))
         let bundle = try XCTUnwrap(Bundle(url: appURL))
-        XCTAssertEqual(bundle.bundleIdentifier, bundleID)
+        let bundleID = try XCTUnwrap(bundle.bundleIdentifier)
+        XCTAssertTrue([storeBundleID, desktopBundleID].contains(bundleID), "Unexpected app: \(bundleID)")
+        let desktop = bundleID == desktopBundleID
+        let name = desktop ? "Account Swapper Desktop" : "Account Swapper"
         let version = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
         let build = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
         XCTAssertTrue(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty,
                       "Quit the existing Account Swapper instance before the guest test.")
 
-        let accounts = labels.enumerated().map { index, label in
-            Account(id: UUID(), name: label, bundleIdentifier: "com.apple.Safari.WebApp.StoreShots\(index)",
-                    bookmark: Data())
+        let accounts: Data
+        if desktop {
+            // The app stores keys in lowercase and shows them in uppercase.
+            accounts = try JSONEncoder().encode([
+                DesktopAccount(id: UUID(), name: labels[0], address: "work@example.com", key: "w"),
+                DesktopAccount(id: UUID(), name: labels[1], address: "projects@example.com", key: "p"),
+            ])
+        } else {
+            accounts = try JSONEncoder().encode(labels.enumerated().map { index, label in
+                Account(id: UUID(), name: label, bundleIdentifier: "com.apple.Safari.WebApp.StoreShots\(index)",
+                        bookmark: Data())
+            })
         }
-        let accountArgument = "<\(hex(try JSONEncoder().encode(accounts)))>"
         let app = XCUIApplication(url: appURL)
         addTeardownBlock {
             if app.state != .notRunning { app.terminate() }
         }
-        app.launchArguments = ["-Accounts", accountArgument, "-ApplePersistenceIgnoreState", "YES"]
+        app.launchArguments = [desktop ? "-DesktopAccounts" : "-Accounts", "<\(hex(accounts))>",
+                               "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
         XCTAssertEqual(running.map { $0.bundleURL?.resolvingSymlinksInPath() }, [appURL.resolvingSymlinksInPath()])
 
-        let status = app.statusItems["Account Swapper"]
-        XCTAssertTrue(status.waitForExistence(timeout: 20), "Account Swapper status item did not appear.")
-        status.click()
+        let status = app.statusItems[name]
+        XCTAssertTrue(status.waitForExistence(timeout: 20), "\(name) status item did not appear.")
         let manage = app.menuItems["Manage Accounts…"]
+        let window = app.windows[name]
+        if desktop {
+            // Check access before the first capture, then close the window to leave the menu capture clear.
+            status.click()
+            XCTAssertTrue(manage.waitForExistence(timeout: 10))
+            manage.click()
+            XCTAssertTrue(window.waitForExistence(timeout: 10))
+            requireAccessibilityAccess(in: window)
+            window.buttons[XCUIIdentifierCloseWindow].click()
+            XCTAssertTrue(window.waitForNonExistence(timeout: 10), "The Manage Accounts window did not close.")
+        }
+        status.click()
         XCTAssertTrue(manage.waitForExistence(timeout: 10))
         for label in labels { XCTAssertTrue(app.menuItems[label].exists) }
         let menuBrightness = try brightness(of: decode(manage.screenshot().pngRepresentation))
         let menu = try capture("menu", appearance: appearance)
 
         manage.click()
-        let window = app.windows["Account Swapper"]
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         for label in labels { XCTAssertTrue(window.staticTexts[label].exists) }
-        XCTAssertTrue(window.buttons["Add Web App…"].exists)
+        XCTAssertTrue(window.buttons[desktop ? "Add Account…" : "Add Web App…"].exists)
         let windowBrightness = try brightness(of: decode(window.screenshot().pngRepresentation))
         let accountsWindow = try capture("manage-accounts", appearance: appearance)
         let manifest = Manifest(bundleIdentifier: bundleID, version: version, build: build,
@@ -57,10 +80,31 @@ final class StoreShotsTests: XCTestCase {
                                 menuBrightness: menuBrightness, windowBrightness: windowBrightness,
                                 reportedAppearance: UserDefaults.standard.string(forKey: "AppleInterfaceStyle") ?? "Light",
                                 previewCDHash: environment["ACCOUNT_SWAPPER_SHOTS_PREVIEW_CDHASH"],
-                                sourcePackageSHA256: environment["ACCOUNT_SWAPPER_SHOTS_SOURCE_PACKAGE_SHA256"])
+                                sourcePackageSHA256: environment["ACCOUNT_SWAPPER_SHOTS_SOURCE_PACKAGE_SHA256"],
+                                desktopCDHash: environment["ACCOUNT_SWAPPER_SHOTS_DESKTOP_CDHASH"])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         attach(try encoder.encode(manifest), as: .json, named: "store-shots-metadata-\(appearance)")
+    }
+
+    /// Reads the switch controls without pressing them.
+    private func requireAccessibilityAccess(in window: XCUIElement) {
+        let message = "Allow Account Swapper Desktop under Accessibility in the guest before taking pictures."
+        for label in labels {
+            let button = window.buttons["Switch to \(label)"]
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "The Switch button for \(label) did not appear.")
+            XCTAssertTrue(button.isEnabled, message)
+        }
+        XCTAssertFalse(window.staticTexts["Accessibility"].exists, message)
+        XCTAssertFalse(window.buttons["Request Access"].exists, message)
+    }
+
+    /// Matches the records the desktop edition reads from its DesktopAccounts default.
+    private struct DesktopAccount: Encodable {
+        let id: UUID
+        let name: String
+        let address: String
+        let key: String
     }
 
     private struct Manifest: Encodable {
@@ -75,6 +119,7 @@ final class StoreShotsTests: XCTestCase {
         let reportedAppearance: String
         let previewCDHash: String?
         let sourcePackageSHA256: String?
+        let desktopCDHash: String?
     }
 
     private struct Capture: Encodable {

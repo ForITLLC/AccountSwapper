@@ -14,13 +14,25 @@ fi
 
 app=$(cd -- "$1" && pwd -P)
 info="$app/Contents/Info.plist"
-if [[ $(plutil -extract CFBundleIdentifier raw "$info") != io.forit.accountswapper ]]; then
-    printf 'Provide the installed Mac App Store edition of Account Swapper.\n' >&2
-    exit 65
-fi
+bundle_id=$(plutil -extract CFBundleIdentifier raw "$info")
+case $bundle_id in
+    io.forit.accountswapper|io.forit.accountswapper.desktop) ;;
+    *) printf 'Provide the installed Mac App Store or desktop edition of Account Swapper.\n' >&2; exit 65 ;;
+esac
 codesign --verify --strict "$app"
 preview_cdhash=${ACCOUNT_SWAPPER_STORE_SHOTS_PREVIEW_CDHASH:-}
-if [[ -n "$preview_cdhash" ]]; then
+if [[ $bundle_id == io.forit.accountswapper.desktop ]]; then
+    desktop_cdhash=${ACCOUNT_SWAPPER_DESKTOP_SHOTS_CDHASH:-}
+    signature=$(codesign -dvvv --arch arm64 "$app" 2>&1)
+    if [[ ! $desktop_cdhash =~ ^[0-9a-f]{40}$ ]] ||
+       ! grep -Fxq "CDHash=$desktop_cdhash" <<< "$signature" ||
+       ! grep -Fxq 'TeamIdentifier=UUSSWWML2A' <<< "$signature" ||
+       ! grep -Eq '^Authority=Developer ID Application:' <<< "$signature"; then
+        printf 'The desktop edition must be ForIT Developer ID signed and match ACCOUNT_SWAPPER_DESKTOP_SHOTS_CDHASH.\n' >&2
+        exit 65
+    fi
+    export TEST_RUNNER_ACCOUNT_SWAPPER_SHOTS_DESKTOP_CDHASH="$desktop_cdhash"
+elif [[ -n "$preview_cdhash" ]]; then
     signature=$(codesign -dvvv --arch arm64 "$app" 2>&1)
     if [[ ! $preview_cdhash =~ ^[0-9a-f]{40}$ || ! ${ACCOUNT_SWAPPER_STORE_SHOTS_SOURCE_PACKAGE_SHA256:-} =~ ^[0-9a-f]{64}$ ]] ||
        ! grep -Fxq "CDHash=$preview_cdhash" <<< "$signature" ||

@@ -19,3 +19,16 @@ If direct launch of the Store-signed app is refused and the guest has no TestFli
 Use `FORIT_CODESIGN_IDENTITY` and `FORIT_CODESIGN_KEYCHAIN` for that job's approved signing inputs. The command copies the signed payload, changes its signature for guest capture, and checks that the executable without its signature and the app resources match the original. It returns a receipt and ZIP under `build/store-preview/`. Keep the preview private and use the original eligible build for Apple submission.
 
 To capture the installed preview, pass its verified `previewCDHash` as `ACCOUNT_SWAPPER_STORE_SHOTS_PREVIEW_CDHASH` and `storePackageSHA256` as `ACCOUNT_SWAPPER_STORE_SHOTS_SOURCE_PACKAGE_SHA256`, then run `--store-shots` as above. The screenshot manifest records both values so the resulting images retain their signing provenance.
+
+## Desktop edition
+
+The same command photographs Account Swapper Desktop. The launcher and the test select the edition from the installed app's bundle ID. Install the Developer ID signed app, allow it under System Settings > Privacy & Security > Accessibility, quit it, and pass its arm64 CDHash:
+
+```sh
+ACCOUNT_SWAPPER_DESKTOP_SHOTS_CDHASH=ARM64_CDHASH \
+    ./install.sh --store-shots "/Applications/Account Swapper Desktop.app" /private/path/to/empty-output
+```
+
+The launcher stops unless the bundle ID, signature, team, Developer ID Application authority and CDHash match. The manifest records the hash as `desktopCDHash`.
+
+Before the first picture, the test opens Manage Accounts and fails if the Accessibility section is showing or a Switch button is disabled. It then closes the window and captures the menu and Manage Accounts as above. The accounts are fictitious and exist only as launch arguments. The test never presses Switch, an account in the menu or the shortcut, and Teams is not needed.
