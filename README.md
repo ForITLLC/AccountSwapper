@@ -43,4 +43,6 @@ To package that archive for the Mac App Store, run `./install.sh --store-package
 
 Account settings stay on your Mac. See the [privacy policy](PRIVACY.md).
 
+The current design is in [DESIGN.md](DESIGN.md). A change to how the product works also changes DESIGN.md in the same pull request.
+
 Released under the [MIT License](LICENSE).
